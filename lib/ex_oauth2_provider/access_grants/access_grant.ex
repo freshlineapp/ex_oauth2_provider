@@ -27,7 +27,9 @@ defmodule ExOauth2Provider.AccessGrants.AccessGrant do
       {:expires_in, :integer, [], null: false},
       {:redirect_uri, :string, [], null: false},
       {:revoked_at, :utc_datetime},
-      {:scopes, :string}
+      {:scopes, :string},
+      {:code_challenge, :string},
+      {:code_challenge_method, :string}
     ]
   end
 
@@ -48,7 +50,7 @@ defmodule ExOauth2Provider.AccessGrants.AccessGrant do
 
   @doc false
   def access_grant_allowed_fields do
-    [:redirect_uri, :expires_in, :scopes]
+    [:redirect_uri, :expires_in, :scopes, :code_challenge, :code_challenge_method]
   end
 
   @doc false
@@ -58,7 +60,7 @@ defmodule ExOauth2Provider.AccessGrants.AccessGrant do
 
   @doc false
   def access_grant_request_fields do
-    ["redirect_uri", "scope"]
+    ["redirect_uri", "scope", "code_challenge", "code_challenge_method"]
   end
 
   defmacro __using__(config) do
@@ -92,10 +94,24 @@ defmodule ExOauth2Provider.AccessGrants.AccessGrant do
     |> Changeset.assoc_constraint(:application)
     |> Changeset.assoc_constraint(:resource_owner)
     |> put_token()
+    |> put_code_challenge_method()
     |> Scopes.put_scopes(grant.application.scopes, config)
     |> Scopes.validate_scopes(grant.application.scopes, config)
     |> Changeset.validate_required(Config.access_grant(config).required_fields())
     |> Changeset.unique_constraint(:token)
+  end
+
+  # When a PKCE `code_challenge` is present but no method is given, RFC 7636
+  # §4.3 defaults the method to "plain".
+  defp put_code_challenge_method(changeset) do
+    challenge = Changeset.get_field(changeset, :code_challenge)
+    method = Changeset.get_field(changeset, :code_challenge_method)
+
+    case {challenge, method} do
+      {nil, _} -> changeset
+      {_, method} when method in [nil, ""] -> Changeset.put_change(changeset, :code_challenge_method, "plain")
+      {_, _} -> changeset
+    end
   end
 
   @spec put_token(Ecto.Changeset.t()) :: Ecto.Changeset.t()

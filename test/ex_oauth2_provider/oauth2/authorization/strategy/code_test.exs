@@ -105,6 +105,17 @@ defmodule ExOauth2Provider.Authorization.CodeTest do
     assert code == access_grant.token
   end
 
+  test "#preauthorize/3 reissued grant binds the current request's PKCE challenge", %{resource_owner: resource_owner, application: application} do
+    Fixtures.access_token(resource_owner: resource_owner, application: application, scopes: @valid_request["scope"])
+    request = Map.merge(@valid_request, %{"code_challenge" => "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "code_challenge_method" => "S256"})
+
+    assert {:native_redirect, %{code: code}} = Authorization.preauthorize(resource_owner, request, otp_app: :ex_oauth2_provider)
+    access_grant = Repo.get_by(OauthAccessGrant, token: code)
+
+    assert access_grant.code_challenge == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+    assert access_grant.code_challenge_method == "S256"
+  end
+
   test "#authorize/3 rejects when no resource owner" do
     assert Authorization.authorize(nil, @valid_request, otp_app: :ex_oauth2_provider) == {:error, @invalid_request, :bad_request}
   end
@@ -161,6 +172,42 @@ defmodule ExOauth2Provider.Authorization.CodeTest do
     assert access_grant.resource_owner_id == resource_owner.id
     assert access_grant.expires_in == Config.authorization_code_expires_in(otp_app: :ex_oauth2_provider)
     assert access_grant.scopes == @valid_request["scope"]
+  end
+
+  test "#authorize/3 captures the PKCE code_challenge on the grant", %{resource_owner: resource_owner} do
+    request = Map.merge(@valid_request, %{"code_challenge" => "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "code_challenge_method" => "S256"})
+
+    assert {:native_redirect, %{code: code}} = Authorization.authorize(resource_owner, request, otp_app: :ex_oauth2_provider)
+    access_grant = Repo.get_by(OauthAccessGrant, token: code)
+
+    assert access_grant.code_challenge == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+    assert access_grant.code_challenge_method == "S256"
+  end
+
+  test "#authorize/3 defaults code_challenge_method to plain when omitted", %{resource_owner: resource_owner} do
+    request = Map.merge(@valid_request, %{"code_challenge" => "a-plain-challenge"})
+
+    assert {:native_redirect, %{code: code}} = Authorization.authorize(resource_owner, request, otp_app: :ex_oauth2_provider)
+    access_grant = Repo.get_by(OauthAccessGrant, token: code)
+
+    assert access_grant.code_challenge == "a-plain-challenge"
+    assert access_grant.code_challenge_method == "plain"
+  end
+
+  test "#authorize/3 error when unsupported code_challenge_method", %{resource_owner: resource_owner} do
+    request = Map.merge(@valid_request, %{"code_challenge" => "abc", "code_challenge_method" => "unsupported"})
+
+    assert Authorization.authorize(resource_owner, request, otp_app: :ex_oauth2_provider) == {:error, @invalid_request, :bad_request}
+  end
+
+  test "#authorize/3 error when pkce_required and no code_challenge", %{resource_owner: resource_owner} do
+    assert Authorization.authorize(resource_owner, @valid_request, otp_app: :ex_oauth2_provider, pkce_required: true) == {:error, @invalid_request, :bad_request}
+  end
+
+  test "#authorize/3 succeeds when pkce_required and code_challenge present", %{resource_owner: resource_owner} do
+    request = Map.merge(@valid_request, %{"code_challenge" => "abc", "code_challenge_method" => "S256"})
+
+    assert {:native_redirect, %{code: _code}} = Authorization.authorize(resource_owner, request, otp_app: :ex_oauth2_provider, pkce_required: true)
   end
 
   test "#authorize/3 generates grant with redirect uri", %{resource_owner: resource_owner, application: application} do

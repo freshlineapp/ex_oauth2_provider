@@ -132,6 +132,14 @@ defmodule ExOauth2Provider.Config do
   def grant_flows(config),
     do: get(config, :grant_flows, ~w(authorization_code client_credentials))
 
+  # Require PKCE (RFC 7636) on the authorization code flow. Disabled by
+  # default. When enabled, authorization requests without a `code_challenge`
+  # are rejected. Note this enforces PKCE for *all* clients; public clients
+  # should always use PKCE regardless of this setting.
+  @spec pkce_required?(keyword()) :: boolean()
+  def pkce_required?(config),
+    do: get(config, :pkce_required, false)
+
   defp get(config, key, value \\ nil) do
     otp_app = Keyword.get(config, :otp_app)
 

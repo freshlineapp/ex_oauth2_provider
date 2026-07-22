@@ -32,6 +32,7 @@ defmodule ExOauth2Provider.Token.AuthorizationCode do
     |> Utils.load_client(config)
     |> load_active_access_grant(config)
     |> validate_redirect_uri()
+    |> validate_code_verifier()
     |> issue_access_token_by_grant(config)
     |> Response.response(config)
   end
@@ -109,4 +110,34 @@ defmodule ExOauth2Provider.Token.AuthorizationCode do
     end
   end
   defp validate_redirect_uri({:ok, params}), do: Error.add_error({:ok, params}, Error.invalid_grant())
+
+  defp validate_code_verifier({:error, params}), do: {:error, params}
+  defp validate_code_verifier({:ok, %{access_grant: grant, request: request} = params}) do
+    case verify_pkce(grant, request["code_verifier"]) do
+      :ok    -> {:ok, params}
+      :error -> Error.add_error({:ok, params}, Error.invalid_grant())
+    end
+  end
+
+  # No stored challenge: this grant was issued without PKCE, so nothing to
+  # verify (backwards compatible with non-PKCE clients).
+  defp verify_pkce(%{code_challenge: nil}, _verifier), do: :ok
+  defp verify_pkce(%{code_challenge: ""}, _verifier), do: :ok
+  # A challenge was stored but no verifier was presented.
+  defp verify_pkce(%{code_challenge: _challenge}, verifier) when verifier in [nil, ""], do: :error
+  defp verify_pkce(%{code_challenge: challenge, code_challenge_method: method}, verifier) do
+    case pkce_matches?(method, verifier, challenge) do
+      true  -> :ok
+      false -> :error
+    end
+  end
+
+  defp pkce_matches?("S256", verifier, challenge) do
+    computed = Base.url_encode64(:crypto.hash(:sha256, verifier), padding: false)
+    Plug.Crypto.secure_compare(computed, challenge)
+  end
+  defp pkce_matches?(method, verifier, challenge) when method in [nil, "", "plain"] do
+    Plug.Crypto.secure_compare(verifier, challenge)
+  end
+  defp pkce_matches?(_method, _verifier, _challenge), do: false
 end

@@ -197,6 +197,28 @@ defmodule ExOauth2Provider.Authorization.Code do
     |> validate_resource_owner()
     |> validate_redirect_uri(config)
     |> validate_scopes(config)
+    |> validate_pkce(config)
+  end
+
+  defp validate_pkce({:error, params}, _config), do: {:error, params}
+  defp validate_pkce({:ok, %{request: request} = params}, config) do
+    challenge = request["code_challenge"]
+    method = request["code_challenge_method"]
+
+    cond do
+      is_nil(challenge) or challenge == "" ->
+        if Config.pkce_required?(config) do
+          Error.add_error({:ok, params}, Error.invalid_request())
+        else
+          {:ok, params}
+        end
+
+      method in [nil, "", "plain", "S256"] ->
+        {:ok, params}
+
+      true ->
+        Error.add_error({:ok, params}, Error.invalid_request())
+    end
   end
 
   defp validate_resource_owner({:ok, %{resource_owner: resource_owner} = params}) do

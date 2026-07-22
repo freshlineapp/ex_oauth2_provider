@@ -136,6 +136,74 @@ defmodule ExOauth2Provider.Token.Strategy.AuthorizationCodeTest do
     assert Token.grant(request_invalid_redirect_uri, otp_app: :ex_oauth2_provider) == {:error, @invalid_grant, :unprocessable_entity}
   end
 
+  describe "#grant/2 with PKCE" do
+    # RFC 7636 Appendix B test vectors.
+    @verifier "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+    @s256_challenge "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+
+    test "S256 succeeds with the correct code_verifier", %{resource_owner: owner, application: application} do
+      Fixtures.access_grant(application, owner, "pkce_code", @redirect_uri,
+        code_challenge: @s256_challenge,
+        code_challenge_method: "S256"
+      )
+
+      request = Map.merge(@valid_request, %{"code" => "pkce_code", "code_verifier" => @verifier})
+
+      assert {:ok, _body} = Token.grant(request, otp_app: :ex_oauth2_provider)
+    end
+
+    test "S256 fails with an incorrect code_verifier", %{resource_owner: owner, application: application} do
+      Fixtures.access_grant(application, owner, "pkce_code", @redirect_uri,
+        code_challenge: @s256_challenge,
+        code_challenge_method: "S256"
+      )
+
+      request = Map.merge(@valid_request, %{"code" => "pkce_code", "code_verifier" => "wrong-verifier"})
+
+      assert Token.grant(request, otp_app: :ex_oauth2_provider) == {:error, @invalid_grant, :unprocessable_entity}
+    end
+
+    test "S256 fails when the code_verifier is missing", %{resource_owner: owner, application: application} do
+      Fixtures.access_grant(application, owner, "pkce_code", @redirect_uri,
+        code_challenge: @s256_challenge,
+        code_challenge_method: "S256"
+      )
+
+      assert Token.grant(Map.put(@valid_request, "code", "pkce_code"), otp_app: :ex_oauth2_provider) ==
+               {:error, @invalid_grant, :unprocessable_entity}
+    end
+
+    test "plain succeeds with a matching code_verifier", %{resource_owner: owner, application: application} do
+      Fixtures.access_grant(application, owner, "pkce_code", @redirect_uri,
+        code_challenge: "a-plain-challenge",
+        code_challenge_method: "plain"
+      )
+
+      request = Map.merge(@valid_request, %{"code" => "pkce_code", "code_verifier" => "a-plain-challenge"})
+
+      assert {:ok, _body} = Token.grant(request, otp_app: :ex_oauth2_provider)
+    end
+
+    test "plain fails with a non-matching code_verifier", %{resource_owner: owner, application: application} do
+      Fixtures.access_grant(application, owner, "pkce_code", @redirect_uri,
+        code_challenge: "a-plain-challenge",
+        code_challenge_method: "plain"
+      )
+
+      request = Map.merge(@valid_request, %{"code" => "pkce_code", "code_verifier" => "different"})
+
+      assert Token.grant(request, otp_app: :ex_oauth2_provider) == {:error, @invalid_grant, :unprocessable_entity}
+    end
+
+    test "a grant without a challenge ignores any code_verifier (backwards compatible)", %{resource_owner: owner, application: application} do
+      Fixtures.access_grant(application, owner, "no_pkce_code", @redirect_uri)
+
+      request = Map.merge(@valid_request, %{"code" => "no_pkce_code", "code_verifier" => "ignored"})
+
+      assert {:ok, _body} = Token.grant(request, otp_app: :ex_oauth2_provider)
+    end
+  end
+
   def access_token_response_body_handler(body, access_token) do
     Map.merge(body, %{custom_attr: access_token.inserted_at})
   end

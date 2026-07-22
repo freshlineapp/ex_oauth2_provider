@@ -52,16 +52,17 @@ defmodule ExOauth2Provider.Test.Fixtures do
   end
 
 
-  def access_grant(application, user, code, redirect_uri) do
-    attrs = [
-      expires_in: 900,
-      redirect_uri: "urn:ietf:wg:oauth:2.0:oob",
-      application_id: application.id,
-      resource_owner_id: user.id,
-      token: code,
-      scopes: "read",
-      redirect_uri: redirect_uri
-    ]
+  def access_grant(application, user, code, redirect_uri, extra_attrs \\ []) do
+    attrs =
+      [
+        expires_in: 900,
+        application_id: application.id,
+        resource_owner_id: user.id,
+        token: code,
+        scopes: "read",
+        redirect_uri: redirect_uri
+      ]
+      |> Keyword.merge(extra_attrs)
 
     %OauthAccessGrant{}
     |> Changeset.change(attrs)
