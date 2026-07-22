@@ -59,12 +59,13 @@ defmodule ExOauth2Provider.Authorization do
   end
 
   defp validate_response_type(%{"response_type" => type}, config) do
-    type
-    |> response_type_to_grant_flow()
-    |> fetch_module(config)
-    |> case do
-      nil -> {:error, :invalid_response_type}
-      mod -> {:ok, mod}
+    grant_flow = response_type_to_grant_flow(type)
+
+    with true <- flow_can_be_used?(Config.grant_flows(config), grant_flow),
+         {:ok, mod} <- flow_to_mod(grant_flow) do
+      {:ok, mod}
+    else
+      _ -> {:error, :invalid_response_type}
     end
   end
   defp validate_response_type(_, _config), do: {:error, :missing_response_type}
@@ -72,20 +73,10 @@ defmodule ExOauth2Provider.Authorization do
   defp response_type_to_grant_flow("code"), do: "authorization_code"
   defp response_type_to_grant_flow(_), do: nil
 
-  defp fetch_module(grant_flow, config) do
-    config
-    |> Config.grant_flows()
-    |> flow_can_be_used?(grant_flow)
-    |> case do
-      true  -> flow_to_mod(grant_flow)
-      false -> nil
-    end
-  end
-
   defp flow_can_be_used?(grant_flows, grant_flow) do
     Enum.member?(grant_flows, grant_flow)
   end
 
-  defp flow_to_mod("authorization_code"), do: ExOauth2Provider.Authorization.Code
-  defp flow_to_mod(_), do: nil
+  defp flow_to_mod("authorization_code"), do: {:ok, ExOauth2Provider.Authorization.Code}
+  defp flow_to_mod(_), do: :error
 end

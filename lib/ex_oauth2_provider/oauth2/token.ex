@@ -33,24 +33,14 @@ defmodule ExOauth2Provider.Token do
   end
 
   defp validate_grant_type(%{"grant_type" => type}, config) do
-    type
-    |> fetch_module(config)
-    |> case do
-      nil -> {:error, :invalid_grant_type}
-      mod -> {:ok, mod}
+    with {:ok, mod} <- grant_type_to_mod(type),
+         true <- grant_type_can_be_used?(Config.grant_flows(config), type, config) do
+      {:ok, mod}
+    else
+      _ -> {:error, :invalid_grant_type}
     end
   end
   defp validate_grant_type(_, _config), do: {:error, :missing_grant_type}
-
-  defp fetch_module(type, config) do
-    config
-    |> Config.grant_flows()
-    |> grant_type_can_be_used?(type, config)
-    |> case do
-      true  -> grant_type_to_mod(type)
-      false -> nil
-    end
-  end
 
   defp grant_type_can_be_used?(_, "refresh_token", config),
     do: Config.use_refresh_token?(config)
@@ -60,11 +50,11 @@ defmodule ExOauth2Provider.Token do
     Enum.member?(grant_flows, grant_type)
   end
 
-  defp grant_type_to_mod("authorization_code"), do: ExOauth2Provider.Token.AuthorizationCode
-  defp grant_type_to_mod("client_credentials"), do: ExOauth2Provider.Token.ClientCredentials
-  defp grant_type_to_mod("password"), do: ExOauth2Provider.Token.Password
-  defp grant_type_to_mod("refresh_token"), do: ExOauth2Provider.Token.RefreshToken
-  defp grant_type_to_mod(_), do: nil
+  defp grant_type_to_mod("authorization_code"), do: {:ok, ExOauth2Provider.Token.AuthorizationCode}
+  defp grant_type_to_mod("client_credentials"), do: {:ok, ExOauth2Provider.Token.ClientCredentials}
+  defp grant_type_to_mod("password"), do: {:ok, ExOauth2Provider.Token.Password}
+  defp grant_type_to_mod("refresh_token"), do: {:ok, ExOauth2Provider.Token.RefreshToken}
+  defp grant_type_to_mod(_), do: :error
 
   @doc """
   Revokes an access token as per http://tools.ietf.org/html/rfc7009

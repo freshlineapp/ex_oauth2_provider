@@ -1,7 +1,8 @@
 defmodule ExOauth2Provider.Plug.ErrorHandlerTest do
   @moduledoc false
   use ExUnit.Case, async: true
-  use Plug.Test
+  import Plug.Test
+  import Plug.Conn
 
   alias ExOauth2Provider.Plug.ErrorHandler
 
@@ -30,7 +31,7 @@ defmodule ExOauth2Provider.Plug.ErrorHandlerTest do
 
       assert conn.status == 401
       assert content_type(conn.resp_headers) =~ "application/json"
-      assert conn.resp_body == Jason.encode!(%{errors: ["Unauthenticated"]})
+      assert conn.resp_body == JSON.encode!(%{errors: ["Unauthenticated"]})
     end
 
     test "with no accept header", %{conn: conn} do
@@ -62,7 +63,7 @@ defmodule ExOauth2Provider.Plug.ErrorHandlerTest do
 
       assert conn.status == 403
       assert content_type(conn.resp_headers) =~ "application/json"
-      assert conn.resp_body == Jason.encode!(%{errors: ["Unauthorized"]})
+      assert conn.resp_body == JSON.encode!(%{errors: ["Unauthorized"]})
     end
 
     test "with no accept header", %{conn: conn} do

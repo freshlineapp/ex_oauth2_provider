@@ -110,7 +110,7 @@ defmodule ExOauth2Provider.AccessTokens do
     |> load_matching_token_for(application, scopes, config, opts)
   end
 
-  defp load_matching_token_for(queryable, application, scopes, config, opts \\ []) do
+  defp load_matching_token_for(queryable, application, scopes, config, opts) do
     now =
       config
       |> Config.access_token()
@@ -192,7 +192,7 @@ defmodule ExOauth2Provider.AccessTokens do
     end
   end
 
-  defp do_create_token(access_token, attrs, config, opts \\ []) do
+  defp do_create_token(access_token, attrs, config, opts) do
     attrs = Map.merge(%{expires_in: Config.access_token_expires_in(config)}, attrs)
 
     access_token
@@ -294,7 +294,7 @@ defmodule ExOauth2Provider.AccessTokens do
     reset_previous_refresh_token(access_token, config, opts)
   end
 
-  defp reset_previous_refresh_token(access_token, config, opts \\ []) do
+  defp reset_previous_refresh_token(access_token, config, opts) do
     access_token
     |> Changeset.change(previous_refresh_token: "")
     |> Config.repo(config).update(opts)

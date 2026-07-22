@@ -7,7 +7,7 @@ defmodule ExOauth2Provider.Mixfile do
     [
       app: :ex_oauth2_provider,
       version: @version,
-      elixir: "~> 1.12",
+      elixir: "~> 1.18",
       elixirc_paths: elixirc_paths(Mix.env),
       start_permanent: Mix.env == :prod,
       deps: deps(),
@@ -36,16 +36,15 @@ defmodule ExOauth2Provider.Mixfile do
     [
       {:ecto, "~> 3.10"},
       {:plug, ">= 1.5.0 and < 2.0.0"},
-      {:jason, "~> 1.2"},
 
       # Dev and test dependencies
-      {:credo, "~> 1.5", only: [:dev, :test]},
+      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
 
-      {:ex_doc, "~> 0.25", only: :dev},
+      {:ex_doc, "~> 0.34", only: :dev, runtime: false},
 
-      {:ecto_sql, "~> 3.10", only: :test},
-      {:plug_cowboy, "~> 2.0", only: :test},
-      {:postgrex, "~> 0.14", only: :test}]
+      {:ecto_sql, "~> 3.10", only: [:dev, :test]},
+      {:plug_cowboy, "~> 2.7", only: :test},
+      {:postgrex, "~> 0.17", only: :test}]
   end
 
   defp package do
