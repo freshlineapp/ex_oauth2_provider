@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+* Add PKCE (RFC 7636) support to the authorization code flow
+  * `code_challenge` / `code_challenge_method` are captured on the access grant at authorization time and verified against the `code_verifier` at the token endpoint (`S256` and `plain`, constant-time comparison)
+  * Grants issued without a challenge are unaffected (backwards compatible)
+  * New `pkce_required` config option (default `false`) to reject authorization requests without a `code_challenge`
+* Modernize for Elixir 1.19 / OTP 28: require Elixir 1.15+, resolve compiler deprecations, drop `jason` in favour of the built-in `JSON` module
+* Add a Nix flake dev environment with a local PostgreSQL helper (`pg-start` / `pg-stop`)
+
 ## v0.5.7 (2023-08-05)
 
 Requires Elixir 1.12+.

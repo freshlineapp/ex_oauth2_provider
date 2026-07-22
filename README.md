@@ -6,21 +6,28 @@
 
 The no-brainer library to use for adding OAuth 2.0 provider capabilities to your Elixir app. You can use [phoenix_oauth2_provider](https://github.com/danschultzer/phoenix_oauth2_provider) for easy integration with your Phoenix app.
 
+> **This is Freshline's fork of [`ex_oauth2_provider`](https://github.com/danschultzer/ex_oauth2_provider).** It adds, on top of upstream:
+>
+> - **PKCE (RFC 7636)** for the authorization code flow — see [PKCE](#pkce).
+> - **Extensible schema fields** — add your own columns (e.g. a tenant `vendor_id`) to the grant/token schemas — see [Extending the schemas](#extending-the-schemas).
+> - **Per-call repo options (`repo_opts`)** passed through to Ecto — see [Per-call repo options](#per-call-repo-options).
+> - Modernized for **Elixir 1.18+ / OTP 28** (uses the built-in `JSON` module), with a [Nix flake dev environment](#development).
+
 ## Installation
 
-Add ExOauth2Provider to your list of dependencies in `mix.exs`:
+This fork is consumed as a git dependency. Add it to your list of dependencies in `mix.exs`:
 
 ```elixir
 def deps do
   [
     # ...
-    {:ex_oauth2_provider, "~> 0.5.7"}
+    {:ex_oauth2_provider, github: "freshlineapp/ex_oauth2_provider", branch: "feat/repo-opts"}
     # ...
   ]
 end
 ```
 
-Run `mix deps.get` to install it.
+Run `mix deps.get` to install it. Requires Elixir 1.18+.
 
 ## Getting started
 
@@ -79,6 +86,42 @@ case ExOauth2Provider.Token.grant(params, otp_app: :my_app) do
 end
 ```
 
+### PKCE
+
+The authorization code flow supports [PKCE (RFC 7636)](https://datatracker.ietf.org/doc/html/rfc7636), which is required for public clients (native/single-page apps that can't keep a client secret).
+
+The client generates a random `code_verifier` and sends its transformed `code_challenge` on the authorization request:
+
+```elixir
+# GET /oauth/authorize?response_type=code&client_id=CLIENT_ID&redirect_uri=CALLBACK_URL&scope=read
+#      &code_challenge=CODE_CHALLENGE&code_challenge_method=S256
+ExOauth2Provider.Authorization.preauthorize(resource_owner, params, otp_app: :my_app)
+```
+
+Both `S256` (recommended) and `plain` challenge methods are supported. When `code_challenge` is present but `code_challenge_method` is omitted, it defaults to `plain` per RFC 7636. The challenge is stored on the access grant.
+
+At the token endpoint, the client presents the original `code_verifier`, which is verified (constant-time) against the stored challenge:
+
+```elixir
+# POST /oauth/token?client_id=CLIENT_ID&grant_type=authorization_code&code=AUTHORIZATION_CODE
+#       &redirect_uri=CALLBACK_URL&code_verifier=CODE_VERIFIER
+case ExOauth2Provider.Token.grant(params, otp_app: :my_app) do
+  {:ok, access_token}               -> # JSON response
+  {:error, error, http_status}      -> # {:error, :invalid_grant, ...} on verifier mismatch
+end
+```
+
+Grants issued **without** a challenge are unaffected (verification is skipped), so PKCE is opt-in per authorization request and backwards compatible.
+
+To reject any authorization request that does not include a `code_challenge`, enable `pkce_required` (default `false`):
+
+```elixir
+config :my_app, ExOauth2Provider,
+  pkce_required: true
+```
+
+Note this enforces PKCE for **all** clients on the authorization code flow, including confidential ones. If you only want to require PKCE for public clients, leave this `false` and enforce it in your application layer based on the client type.
+
 ### Revocation
 
 ```elixir
@@ -93,7 +136,7 @@ Revocation will return `{:ok, %{}}` status even if the token is invalid.
 
 ### Authorization code flow in a Single Page Application
 
-ExOauth2Provider doesn't support **implicit** grant flow. Instead you should set up an application with no client secret, and use the **Authorize code** grant flow. `client_secret` isn't required unless it has been set for the application.
+ExOauth2Provider doesn't support **implicit** grant flow. Instead you should set up an application with no client secret, and use the **Authorize code** grant flow. `client_secret` isn't required unless it has been set for the application. For public clients you should use [PKCE](#pkce) to protect the authorization code.
 
 ### Other supported token grants
 
@@ -293,6 +336,72 @@ You'll need to create the migration file and schema modules with the argument `-
 
 ```bash
 mix ex_oauth2_provider.install --binary-id
+```
+
+## Extending the schemas
+
+The generated schema modules implement the `ExOauth2Provider.Changeset` behaviour, exposing three callbacks that control which fields the changesets cast, require, and read from the request params:
+
+```elixir
+@callback allowed_fields() :: [atom()]   # fields cast by the changeset
+@callback required_fields() :: [atom()]  # fields validated as required
+@callback request_fields() :: [binary()] # request params copied onto the record
+```
+
+Each schema also imports helpers returning the library defaults (`access_grant_allowed_fields/0`, `access_token_request_fields/0`, etc.), so you can extend rather than replace them. For example, to add a tenant `vendor_id` column to access grants:
+
+```elixir
+defmodule MyApp.OauthAccessGrants.OauthAccessGrant do
+  use Ecto.Schema
+  use ExOauth2Provider.AccessGrants.AccessGrant, otp_app: :my_app
+
+  @impl ExOauth2Provider.Changeset
+  def allowed_fields, do: [:vendor_id | access_grant_allowed_fields()]
+
+  @impl ExOauth2Provider.Changeset
+  def required_fields, do: [:vendor_id | access_grant_required_fields()]
+
+  @impl ExOauth2Provider.Changeset
+  def request_fields, do: ["vendor_id" | access_grant_request_fields()]
+
+  schema "oauth_access_grants" do
+    belongs_to(:vendor, MyApp.Vendors.Vendor)
+
+    access_grant_fields()
+
+    timestamps()
+  end
+end
+```
+
+The same pattern applies to `OauthAccessToken` and `OauthApplication`. Remember to add any new columns in your migration.
+
+## Per-call repo options
+
+`ExOauth2Provider.authenticate_token/3` and the underlying repo operations accept a keyword list of options, including `:repo_opts`, which are passed straight through to the `Ecto.Repo` calls (`get_by`, `preload`, etc.). This is useful when your repo injects behaviour that you need to control per call — for example a multi-tenant repo that scopes every query by `vendor_id`:
+
+```elixir
+# Look a token up without the repo's tenant scoping (the token itself carries the tenant).
+ExOauth2Provider.authenticate_token(token, [otp_app: :my_app], repo_opts: [skip_vendor_id: true])
+```
+
+The `ExOauth2Provider.Plug.VerifyHeader` plug forwards its options through to `authenticate_token/3`, so the same `:repo_opts` can be set on the plug.
+
+## Development
+
+This repo ships a [Nix](https://nixos.org) flake providing Elixir 1.19 / OTP 28 and PostgreSQL. Enter the dev shell with:
+
+```bash
+nix develop   # or `direnv allow` if you use direnv (an .envrc with `use flake` is provided)
+```
+
+The shell prints the available helpers:
+
+```bash
+pg-start        # start a project-local PostgreSQL (data in ./.nix/pgdata, 127.0.0.1:5433)
+pg-stop         # stop it
+mix deps.get
+mix test        # POSTGRES_URL is preset for the test database
 ```
 
 ## Acknowledgement
