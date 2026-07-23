@@ -111,16 +111,16 @@ case ExOauth2Provider.Token.grant(params, otp_app: :my_app) do
 end
 ```
 
-Grants issued **without** a challenge are unaffected (verification is skipped), so PKCE is opt-in per authorization request and backwards compatible.
+**Public clients** — applications with no `client_secret` (secret is `nil` or `""`) — are **always** required to use PKCE: an authorization request from a secretless client without a `code_challenge` is rejected with `invalid_request`. This closes the authorization-code-interception hole for clients that can't authenticate at the token endpoint (native/SPA/desktop apps).
 
-To reject any authorization request that does not include a `code_challenge`, enable `pkce_required` (default `false`):
+Confidential clients (those with a secret) are unaffected: grants issued **without** a challenge skip verification, so PKCE stays opt-in per authorization request and backwards compatible for them.
+
+To require PKCE for **every** client on the authorization code flow — confidential ones included — enable `pkce_required` (default `false`):
 
 ```elixir
 config :my_app, ExOauth2Provider,
   pkce_required: true
 ```
-
-Note this enforces PKCE for **all** clients on the authorization code flow, including confidential ones. If you only want to require PKCE for public clients, leave this `false` and enforce it in your application layer based on the client type.
 
 ### Revocation
 

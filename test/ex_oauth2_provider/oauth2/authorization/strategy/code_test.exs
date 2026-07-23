@@ -210,6 +210,33 @@ defmodule ExOauth2Provider.Authorization.CodeTest do
     assert {:native_redirect, %{code: _code}} = Authorization.authorize(resource_owner, request, otp_app: :ex_oauth2_provider, pkce_required: true)
   end
 
+  describe "#authorize/3 with a public client (no secret)" do
+    setup do
+      public_app = Fixtures.application(uid: "public_client", secret: "", scopes: "app:read app:write")
+      {:ok, %{public_app: public_app}}
+    end
+
+    @public_request %{"client_id" => "public_client", "response_type" => "code", "scope" => "app:read app:write"}
+
+    test "rejects authorization without a code_challenge", %{resource_owner: resource_owner} do
+      assert Authorization.authorize(resource_owner, @public_request, otp_app: :ex_oauth2_provider) == {:error, @invalid_request, :bad_request}
+    end
+
+    test "succeeds and binds the challenge when code_challenge is present", %{resource_owner: resource_owner} do
+      request = Map.merge(@public_request, %{"code_challenge" => "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "code_challenge_method" => "S256"})
+
+      assert {:native_redirect, %{code: code}} = Authorization.authorize(resource_owner, request, otp_app: :ex_oauth2_provider)
+      access_grant = Repo.get_by(OauthAccessGrant, token: code)
+
+      assert access_grant.code_challenge == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+      assert access_grant.code_challenge_method == "S256"
+    end
+  end
+
+  test "#authorize/3 confidential client succeeds without a code_challenge", %{resource_owner: resource_owner} do
+    assert {:native_redirect, %{code: _code}} = Authorization.authorize(resource_owner, @valid_request, otp_app: :ex_oauth2_provider)
+  end
+
   test "#authorize/3 generates grant with redirect uri", %{resource_owner: resource_owner, application: application} do
     QueryHelpers.change!(application, redirect_uri: "#{application.redirect_uri}\nhttps://example.com/path")
 
