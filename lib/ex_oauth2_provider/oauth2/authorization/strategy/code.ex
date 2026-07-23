@@ -207,7 +207,7 @@ defmodule ExOauth2Provider.Authorization.Code do
 
     cond do
       is_nil(challenge) or challenge == "" ->
-        if Config.pkce_required?(config) do
+        if Config.pkce_required?(config) or public_client?(params[:client]) do
           Error.add_error({:ok, params}, Error.invalid_request())
         else
           {:ok, params}
@@ -220,6 +220,11 @@ defmodule ExOauth2Provider.Authorization.Code do
         Error.add_error({:ok, params}, Error.invalid_request())
     end
   end
+
+  # A client with no secret is a public client (RFC 6749 §2.1); it can't
+  # authenticate at the token endpoint, so it must use PKCE.
+  defp public_client?(%{secret: secret}), do: secret in [nil, ""]
+  defp public_client?(_), do: false
 
   defp validate_resource_owner({:ok, %{resource_owner: resource_owner} = params}) do
     case resource_owner do
