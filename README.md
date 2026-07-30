@@ -387,6 +387,30 @@ ExOauth2Provider.authenticate_token(token, [otp_app: :my_app], repo_opts: [skip_
 
 The `ExOauth2Provider.Plug.VerifyHeader` plug forwards its options through to `authenticate_token/3`, so the same `:repo_opts` can be set on the plug.
 
+### Client lookup
+
+The authorize and token flows expose no separate options argument — they take only
+`config` — so for those, `:repo_opts` is read from `config` itself and applied to the
+application (client) lookup:
+
+```elixir
+# Resolve the client without the repo's tenant scoping, because `uid` is globally
+# unique and this client row may not belong to any single tenant.
+ExOauth2Provider.Authorization.preauthorize(resource_owner, request,
+  otp_app: :my_app,
+  repo_opts: [skip_vendor_id: true]
+)
+
+ExOauth2Provider.Token.grant(request, otp_app: :my_app, repo_opts: [skip_vendor_id: true])
+```
+
+This covers `Applications.get_application/2` (used by `preauthorize/3`, `authorize/3` and
+`deny/3`) and `Applications.load_application/3` (used by the token grants).
+
+Unlike every other configuration key, `:repo_opts` is read **only** from the `config`
+keyword list and never from the application environment. Relaxing repo behaviour globally
+would silently affect every query, so it has to be an explicit per-call decision.
+
 ## Development
 
 This repo ships a [Nix](https://nixos.org) flake providing Elixir 1.19 / OTP 28 and PostgreSQL. Enter the dev shell with:
