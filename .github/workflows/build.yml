@@ -1,19 +1,31 @@
 name: CI
 
-on: 
-  push:
+on:
   pull_request:
+  push:
+    branches:
+      - main
   release:
     types:
       - published
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
-    # This ensures we run the test for only the PR or the push
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.event.pull_request.base.repo.full_name
+    runs-on: ubuntu-latest
+    name: OTP ${{ matrix.otp }} / Elixir ${{ matrix.elixir }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - otp: "28"
+            elixir: "1.19"
     services:
       postgres:
-        image: postgres:latest
+        image: postgres:17
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -25,30 +37,32 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
-    strategy:
-      matrix:
-        include:
-          - otp: 26.0
-            elixir: 1.15.0
-            os: ubuntu-latest
-          - otp: 22.0
-            elixir: 1.12.0
-            # It's necessary to run on ubunto 20.04 for OTP 20 - 25
-            # See https://github.com/erlef/setup-beam
-            os: ubuntu-20.04
-    runs-on: ${{ matrix.os }}
-    name: OTP ${{ matrix.otp }} / Elixir ${{ matrix.elixir }}
+    env:
+      MIX_ENV: test
+      POSTGRES_URL: ecto://postgres:postgres@localhost:5432/ex_oauth2_provider_test
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
+
       - uses: erlef/setup-beam@v1
         with:
           otp-version: ${{ matrix.otp }}
           elixir-version: ${{ matrix.elixir }}
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            deps
+            _build
+          key: ${{ runner.os }}-mix-${{ matrix.otp }}-${{ matrix.elixir }}-${{ hashFiles('**/mix.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-mix-${{ matrix.otp }}-${{ matrix.elixir }}-
+
       - run: mix deps.get
+
       - run: mix test
-        env:
-          POSTGRES_URL: ecto://postgres:postgres@localhost/ex_oauth2_provider_test
-      - run: MIX_ENV=test mix credo --ignore design.tagtodo
+
+      - run: mix credo --ignore design.tagtodo
+
   deploy:
     needs: test
     runs-on: ubuntu-latest
@@ -57,10 +71,10 @@ jobs:
     env:
       HEX_API_KEY: ${{ secrets.HEX_API_KEY }}
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
       - uses: erlef/setup-beam@v1
         with:
-          otp-version: 26.0
-          elixir-version: 1.15.0
+          otp-version: "28"
+          elixir-version: "1.19"
       - run: mix deps.get
       - run: mix hex.publish --yes
