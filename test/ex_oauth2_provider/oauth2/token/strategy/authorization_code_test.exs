@@ -45,6 +45,33 @@ defmodule ExOauth2Provider.Token.Strategy.AuthorizationCodeTest do
     refute is_nil(access_token.refresh_token)
   end
 
+  describe "#grant/2 with a repo that scopes application queries" do
+    setup do
+      Dummy.Repo.scope_applications!()
+      :ok
+    end
+
+    test "fails without :repo_opts, because the client cannot be resolved" do
+      assert {:error, error, :unprocessable_entity} = Token.grant(@valid_request, otp_app: :ex_oauth2_provider)
+      assert error == @invalid_client_error
+    end
+
+    # Regression: `load_client` and the grant's `preload(:application)` load the
+    # same row through two different calls. With only the first opted out, the
+    # client resolves, the grant is found, and then `application_id` comes back nil
+    # and the insert fails on a not-null constraint far from the cause.
+    test "issues a token with :repo_opts, reaching both the lookup and the preload", %{resource_owner: resource_owner, application: application} do
+      assert {:ok, body} = Token.grant(@valid_request, otp_app: :ex_oauth2_provider, repo_opts: [unscoped: true])
+
+      access_token = QueryHelpers.get_latest_inserted(OauthAccessToken)
+
+      assert body.access_token == access_token.token
+      assert access_token.resource_owner_id == resource_owner.id
+      refute is_nil(access_token.application_id)
+      assert access_token.application_id == application.id
+    end
+  end
+
   test "#grant/2 returns access token when client secret not required", %{resource_owner: resource_owner, application: application} do
     QueryHelpers.change!(application, secret: "")
     valid_request_no_client_secret = Map.drop(@valid_request, ["client_secret"])

@@ -61,7 +61,10 @@ jobs:
 
       - run: mix test
 
-      - run: mix credo --ignore design.tagtodo
+      # readability.predicatefunctionnames is ignored because is_revoked?/1,
+      # is_expired?/1 and is_accessible?/1 are part of the public API inherited
+      # from upstream ex_oauth2_provider; renaming them would break host apps.
+      - run: mix credo --ignore design.tagtodo,readability.predicatefunctionnames
 
   deploy:
     needs: test

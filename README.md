@@ -404,8 +404,20 @@ ExOauth2Provider.Authorization.preauthorize(resource_owner, request,
 ExOauth2Provider.Token.grant(request, otp_app: :my_app, repo_opts: [skip_vendor_id: true])
 ```
 
-This covers `Applications.get_application/2` (used by `preauthorize/3`, `authorize/3` and
-`deny/3`) and `Applications.load_application/3` (used by the token grants).
+This covers:
+
+- `Applications.get_application/2` — used by `preauthorize/3`, `authorize/3` and `deny/3`
+- `Applications.load_application/3` — used by the token grants
+- the `preload(:application)` in the authorization-code, refresh-token and revoke
+  strategies, which loads the same client row a second time and would otherwise
+  silently resolve to `nil`
+
+The `preload(:resource_owner)` calls alongside them are deliberately **not** covered: a
+grant's resource owner is already the right tenant's, so that lookup should stay scoped.
+
+Leaving the preloads out is a subtle failure. The client lookup succeeds, the grant is
+found, and then `application_id` comes back `nil` and the insert fails on a not-null
+constraint far from the cause.
 
 Unlike every other configuration key, `:repo_opts` is read **only** from the `config`
 keyword list and never from the application environment. Relaxing repo behaviour globally
