@@ -83,7 +83,12 @@ defmodule ExOauth2Provider.Token.Revoke do
 
   defp preload_token_associations({:error, params}, _config), do: {:error, params}
   defp preload_token_associations({:ok, %{access_token: access_token} = params}, config) do
-    {:ok, Map.put(params, :access_token, Config.repo(config).preload(access_token, :application))}
+    {:ok,
+     Map.put(
+       params,
+       :access_token,
+       Config.repo(config).preload(access_token, :application, Config.repo_opts(config))
+     )}
   end
 
   defp validate_request({:error, params}), do: {:error, params}

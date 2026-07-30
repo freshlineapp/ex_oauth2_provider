@@ -39,7 +39,7 @@ defmodule ExOauth2Provider.Token.RefreshToken do
       client
       |> AccessTokens.get_by_refresh_token_for(refresh_token, config)
       |> Config.repo(config).preload(:resource_owner)
-      |> Config.repo(config).preload(:application)
+      |> Config.repo(config).preload(:application, Config.repo_opts(config))
 
     case access_token do
       nil          -> Error.add_error({:ok, params}, Error.invalid_request())

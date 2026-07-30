@@ -93,7 +93,7 @@ defmodule ExOauth2Provider.Token.AuthorizationCode do
     client
     |> AccessGrants.get_active_grant_for(code, config)
     |> Config.repo(config).preload(:resource_owner)
-    |> Config.repo(config).preload(:application)
+    |> Config.repo(config).preload(:application, Config.repo_opts(config))
     |> case do
       nil          -> Error.add_error({:ok, params}, Error.invalid_grant())
       access_grant -> {:ok, Map.put(params, :access_grant, access_grant)}
