@@ -9,6 +9,24 @@ defmodule ExOauth2Provider.ConfigTest do
     end)
   end
 
+  test "repo_opts/1 defaults to an empty list" do
+    assert Config.repo_opts([]) == []
+    assert Config.repo_opts(otp_app: :my_app) == []
+  end
+
+  test "repo_opts/1 reads from the passed config" do
+    assert Config.repo_opts(otp_app: :my_app, repo_opts: [skip_vendor_id: true]) ==
+             [skip_vendor_id: true]
+  end
+
+  test "repo_opts/1 never falls back to the application environment" do
+    Application.put_env(:my_app, ExOauth2Provider, repo_opts: [skip_vendor_id: true])
+
+    assert Config.repo_opts(otp_app: :my_app) == []
+
+    Application.delete_env(:my_app, ExOauth2Provider)
+  end
+
   test "repo/1" do
     assert Config.repo(otp_app: :my_app) == Dummy.Repo
 

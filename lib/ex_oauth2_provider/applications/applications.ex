@@ -65,7 +65,7 @@ defmodule ExOauth2Provider.Applications do
   def get_application(uid, config \\ []) do
     config
     |> Config.application()
-    |> Config.repo(config).get_by(uid: uid)
+    |> Config.repo(config).get_by([uid: uid], Config.repo_opts(config))
   end
 
   @doc """
@@ -84,7 +84,7 @@ defmodule ExOauth2Provider.Applications do
   def load_application(uid, secret, config \\ []) do
     config
     |> Config.application()
-    |> Config.repo(config).get_by(uid: uid, secret: secret)
+    |> Config.repo(config).get_by([uid: uid, secret: secret], Config.repo_opts(config))
   end
 
   @doc """

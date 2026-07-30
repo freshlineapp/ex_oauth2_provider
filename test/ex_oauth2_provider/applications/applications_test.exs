@@ -34,6 +34,36 @@ defmodule ExOauth2Provider.ApplicationsTest do
     assert id == application.id
   end
 
+  test "get_application/2 forwards :repo_opts to the repo", %{user: user} do
+    assert {:ok, application} = Applications.create_application(user, @valid_attrs, otp_app: :ex_oauth2_provider)
+
+    # A prefix only reaches the SQL if the options were forwarded to `get_by/3`,
+    # so an unknown schema proves the pass-through rather than mocking the repo.
+    assert_raise Postgrex.Error, fn ->
+      Applications.get_application(application.uid,
+        otp_app: :ex_oauth2_provider,
+        repo_opts: [prefix: "no_such_schema"]
+      )
+    end
+
+    assert %OauthApplication{} =
+             Applications.get_application(application.uid, otp_app: :ex_oauth2_provider, repo_opts: [])
+  end
+
+  test "load_application/3 forwards :repo_opts to the repo", %{user: user} do
+    assert {:ok, application} = Applications.create_application(user, @valid_attrs, otp_app: :ex_oauth2_provider)
+
+    assert_raise Postgrex.Error, fn ->
+      Applications.load_application(application.uid, application.secret,
+        otp_app: :ex_oauth2_provider,
+        repo_opts: [prefix: "no_such_schema"]
+      )
+    end
+
+    assert %OauthApplication{} =
+             Applications.load_application(application.uid, application.secret, otp_app: :ex_oauth2_provider)
+  end
+
   test "get_application_for!/2", %{user: user} do
     {:ok, application} = Applications.create_application(user, @valid_attrs, otp_app: :ex_oauth2_provider)
 

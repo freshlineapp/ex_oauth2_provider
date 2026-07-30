@@ -13,6 +13,18 @@ defmodule ExOauth2Provider.Config do
       """
   end
 
+  @doc """
+  Repo options to pass through to an individual repo call.
+
+  Read **only** from the passed-in `config` keyword list, never from the
+  application environment. These options can relax repo behaviour — a
+  multi-tenant host app may use them to bypass automatic tenant scoping — so
+  they must be an explicit, per-call decision by the caller rather than a global
+  default that silently applies to every query.
+  """
+  @spec repo_opts(keyword()) :: keyword()
+  def repo_opts(config), do: Keyword.get(config, :repo_opts, [])
+
   @spec resource_owner(keyword()) :: module()
   def resource_owner(config),
     do: get(config, :resource_owner) || app_module(config, "Users", "User")
