@@ -3,8 +3,10 @@ defmodule ExOauth2Provider.AccessGrants do
   The boundary for the OauthAccessGrants system.
   """
 
+  import Ecto.Query
+
   alias ExOauth2Provider.Mixin.{Expirable, Revocable}
-  alias ExOauth2Provider.{Applications.Application, AccessGrants.AccessGrant, Config}
+  alias ExOauth2Provider.{Applications.Application, AccessGrants.AccessGrant, Config, Utils}
 
   defdelegate revoke!(data, config \\ []), to: Revocable
   defdelegate revoke(data, config \\ []), to: Revocable
@@ -25,7 +27,9 @@ defmodule ExOauth2Provider.AccessGrants do
   def get_active_grant_for(application, token, config \\ []) do
     config
     |> Config.access_grant()
-    |> Config.repo(config).get_by(application_id: application.id, token: token)
+    |> where([g], g.application_id == ^application.id)
+    |> where([g], g.token in ^Utils.stored_token_forms(token))
+    |> Config.repo(config).one()
     |> Expirable.filter_expired()
     |> Revocable.filter_revoked()
   end

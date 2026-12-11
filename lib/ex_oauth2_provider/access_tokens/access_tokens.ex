@@ -5,7 +5,7 @@ defmodule ExOauth2Provider.AccessTokens do
 
   import Ecto.Query
   alias ExOauth2Provider.Mixin.{Expirable, Revocable, Scopes}
-  alias ExOauth2Provider.{AccessTokens.AccessToken, Applications.Application, Config}
+  alias ExOauth2Provider.{AccessTokens.AccessToken, Applications.Application, Config, Utils}
   alias ExOauth2Provider.Scopes, as: ScopesUtils
   alias ExOauth2Provider.Schema, as: SchemaHelpers
   alias Ecto.{Changeset, Schema}
@@ -31,7 +31,8 @@ defmodule ExOauth2Provider.AccessTokens do
   def get_by_token(token, config \\ [], opts \\ []) do
     config
     |> Config.access_token()
-    |> Config.repo(config).get_by([token: token], opts)
+    |> where([t], t.token in ^Utils.stored_token_forms(token))
+    |> Config.repo(config).one(opts)
   end
 
   @doc """
@@ -49,7 +50,8 @@ defmodule ExOauth2Provider.AccessTokens do
   def get_by_refresh_token(refresh_token, config \\ [], opts \\ []) do
     config
     |> Config.access_token()
-    |> Config.repo(config).get_by([refresh_token: refresh_token], opts)
+    |> where([t], t.refresh_token in ^Utils.stored_token_forms(refresh_token))
+    |> Config.repo(config).one(opts)
   end
 
   @doc """
@@ -67,7 +69,9 @@ defmodule ExOauth2Provider.AccessTokens do
   def get_by_refresh_token_for(application, refresh_token, config \\ [], opts \\ []) do
     config
     |> Config.access_token()
-    |> Config.repo(config).get_by([application_id: application.id, refresh_token: refresh_token], opts)
+    |> where([t], t.application_id == ^application.id)
+    |> where([t], t.refresh_token in ^Utils.stored_token_forms(refresh_token))
+    |> Config.repo(config).one(opts)
   end
 
   @doc """
