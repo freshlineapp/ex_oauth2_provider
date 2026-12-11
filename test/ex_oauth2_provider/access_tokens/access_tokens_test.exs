@@ -1,7 +1,7 @@
 defmodule ExOauth2Provider.AccessTokensTest do
   use ExOauth2Provider.TestCase
 
-  alias ExOauth2Provider.AccessTokens
+  alias ExOauth2Provider.{AccessTokens, Utils}
   alias ExOauth2Provider.Test.{Fixtures, QueryHelpers}
   alias Dummy.OauthAccessTokens.OauthAccessToken
 
@@ -22,6 +22,44 @@ defmodule ExOauth2Provider.AccessTokensTest do
 
     assert %OauthAccessToken{id: id} = AccessTokens.get_by_refresh_token(access_token.refresh_token, otp_app: :ex_oauth2_provider)
     assert id == access_token.id
+  end
+
+  describe "lookups by a token stored as its hash" do
+    setup %{user: user, application: application} do
+      {:ok, token} =
+        AccessTokens.create_token(user, %{application: application, use_refresh_token: true}, otp_app: :ex_oauth2_provider)
+
+      hashed =
+        QueryHelpers.change!(token,
+          token: Utils.hash_token(token.token),
+          refresh_token: Utils.hash_token(token.refresh_token)
+        )
+
+      %{raw: token, hashed: hashed}
+    end
+
+    test "find it by the token as issued", %{raw: raw, hashed: hashed, application: application} do
+      assert %OauthAccessToken{id: id} = AccessTokens.get_by_token(raw.token, otp_app: :ex_oauth2_provider)
+      assert id == hashed.id
+
+      assert %OauthAccessToken{id: ^id} =
+               AccessTokens.get_by_refresh_token(raw.refresh_token, otp_app: :ex_oauth2_provider)
+
+      assert %OauthAccessToken{id: ^id} =
+               AccessTokens.get_by_refresh_token_for(application, raw.refresh_token, otp_app: :ex_oauth2_provider)
+    end
+
+    test "refuse the stored hash itself", %{hashed: hashed, application: application} do
+      refute AccessTokens.get_by_token(hashed.token, otp_app: :ex_oauth2_provider)
+      refute AccessTokens.get_by_refresh_token(hashed.refresh_token, otp_app: :ex_oauth2_provider)
+      refute AccessTokens.get_by_refresh_token_for(application, hashed.refresh_token, otp_app: :ex_oauth2_provider)
+    end
+
+    test "refuse a refresh token belonging to another application", %{raw: raw, user: user} do
+      other = Fixtures.application(resource_owner: user, uid: "other")
+
+      refute AccessTokens.get_by_refresh_token_for(other, raw.refresh_token, otp_app: :ex_oauth2_provider)
+    end
   end
 
   describe "get_by_previous_refresh_token_for/3" do

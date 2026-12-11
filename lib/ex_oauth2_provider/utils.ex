@@ -9,6 +9,18 @@ defmodule ExOauth2Provider.Utils do
     |> Enum.into(%{})
   end
 
+  @hash_prefix "sha256:"
+
+  @doc false
+  @spec hash_token(binary()) :: binary()
+  def hash_token(token) when is_binary(token),
+    do: @hash_prefix <> Base.encode16(:crypto.hash(:sha256, token), case: :lower)
+
+  @doc false
+  @spec stored_token_forms(binary()) :: [binary()]
+  def stored_token_forms(@hash_prefix <> _ = presented), do: [hash_token(presented)]
+  def stored_token_forms(presented) when is_binary(presented), do: [presented, hash_token(presented)]
+
   @doc false
   @spec generate_token(keyword()) :: binary()
   def generate_token(opts \\ []) do
