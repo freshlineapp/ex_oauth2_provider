@@ -1,8 +1,8 @@
 defmodule ExOauth2Provider.AccessGrantsTest do
   use ExOauth2Provider.TestCase
 
-  alias ExOauth2Provider.AccessGrants
-  alias ExOauth2Provider.Test.Fixtures
+  alias ExOauth2Provider.{AccessGrants, Utils}
+  alias ExOauth2Provider.Test.{Fixtures, QueryHelpers}
   alias Dummy.OauthAccessGrants.OauthAccessGrant
 
   @valid_attrs %{expires_in: 600, redirect_uri: "https://example.org/endpoint"}
@@ -20,6 +20,16 @@ defmodule ExOauth2Provider.AccessGrantsTest do
 
     different_application = Fixtures.application(resource_owner: user, uid: "2")
     refute AccessGrants.get_active_grant_for(different_application, grant.token, otp_app: :ex_oauth2_provider)
+  end
+
+  test "get_active_grant_for/3 finds a grant stored as its hash by the code as issued, not by the hash",
+       %{user: user, application: application} do
+    {:ok, grant} = AccessGrants.create_grant(user, application, @valid_attrs, otp_app: :ex_oauth2_provider)
+    hashed = QueryHelpers.change!(grant, token: Utils.hash_token(grant.token))
+
+    assert %OauthAccessGrant{id: id} = AccessGrants.get_active_grant_for(application, grant.token, otp_app: :ex_oauth2_provider)
+    assert id == grant.id
+    refute AccessGrants.get_active_grant_for(application, hashed.token, otp_app: :ex_oauth2_provider)
   end
 
   describe "create_grant/4" do

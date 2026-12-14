@@ -6,6 +6,18 @@ defmodule ExOauth2Provider.UtilTest do
     assert Utils.remove_empty_values(%{one: nil, two: "", three: "test"}) == %{three: "test"}
   end
 
+  test "hash_token/1 is the token's SHA-256 with a prefix" do
+    assert Utils.hash_token("abc") ==
+             "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+  end
+
+  test "stored_token_forms/1 is the token and its hash, and never tries a hash as issued" do
+    assert Utils.stored_token_forms("abc") == ["abc", Utils.hash_token("abc")]
+
+    hash = Utils.hash_token("abc")
+    assert Utils.stored_token_forms(hash) == [Utils.hash_token(hash)]
+  end
+
   test "generate_token/0 it generate random token" do
     token_1 = Utils.generate_token()
     token_2 = Utils.generate_token()
