@@ -189,6 +189,18 @@ defmodule ExOauth2Provider.AccessTokens do
     |> do_create_token(attrs, config, opts)
   end
 
+  @doc """
+  Returns `existing` if it can be handed to the client again, or creates a token. A token
+  stored as its hash can't be: only its hash is known, so a new one is created.
+  """
+  @spec reusable_or_create(AccessToken.t() | nil, Schema.t(), map(), keyword()) ::
+          {:ok, AccessToken.t()} | {:error, Changeset.t()}
+  def reusable_or_create(existing, resource_owner, attrs, config) do
+    if existing && not Utils.hashed?(existing.token),
+      do: {:ok, existing},
+      else: create_token(resource_owner, attrs, config)
+  end
+
   defp put_application(access_token, attrs) do
     case Map.get(attrs, :application) do
       nil         -> access_token

@@ -33,6 +33,14 @@ defmodule ExOauth2Provider.AccessGrants.AccessGrant do
     ]
   end
 
+  @doc """
+  The grant's code as handed to the client, only on a grant just issued. The table stores its
+  `ExOauth2Provider.Utils.hash_token/1`.
+  """
+  def virtual_attrs() do
+    [{:plain_token, :string}]
+  end
+
   @doc false
   def assocs() do
     [
@@ -116,6 +124,10 @@ defmodule ExOauth2Provider.AccessGrants.AccessGrant do
 
   @spec put_token(Ecto.Changeset.t()) :: Ecto.Changeset.t()
   def put_token(changeset) do
-    Changeset.put_change(changeset, :token, Utils.generate_token())
+    token = Utils.generate_token()
+
+    changeset
+    |> Changeset.put_change(:token, Utils.hash_token(token))
+    |> Changeset.put_change(:plain_token, token)
   end
 end

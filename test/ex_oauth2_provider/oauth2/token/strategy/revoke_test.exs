@@ -18,7 +18,7 @@ defmodule ExOauth2Provider.Token.Strategy.RevokeTest do
 
     valid_request = %{"client_id" => @client_id,
                       "client_secret" => @client_secret,
-                      "token" => access_token.token}
+                      "token" => access_token.plain_token}
     {:ok, %{access_token: access_token, valid_request: valid_request}}
   end
 
@@ -59,7 +59,7 @@ defmodule ExOauth2Provider.Token.Strategy.RevokeTest do
   test "#revoke/2 when access token not owned by a client", %{access_token: access_token} do
     QueryHelpers.change!(access_token, application_id: nil)
 
-    params = %{"token" => access_token.token}
+    params = %{"token" => access_token.plain_token}
 
     assert Token.revoke(params, otp_app: :ex_oauth2_provider) == {:ok, %{}}
     assert AccessTokens.is_revoked?(QueryHelpers.get_latest_inserted(OauthAccessToken))

@@ -17,6 +17,11 @@ defmodule ExOauth2Provider.Utils do
     do: @hash_prefix <> Base.encode16(:crypto.hash(:sha256, token), case: :lower)
 
   @doc false
+  @spec hashed?(binary() | nil) :: boolean()
+  def hashed?(@hash_prefix <> _), do: true
+  def hashed?(_stored), do: false
+
+  @doc false
   @spec stored_token_forms(binary()) :: [binary()]
   def stored_token_forms(@hash_prefix <> _ = presented), do: [hash_token(presented)]
   def stored_token_forms(presented) when is_binary(presented), do: [presented, hash_token(presented)]

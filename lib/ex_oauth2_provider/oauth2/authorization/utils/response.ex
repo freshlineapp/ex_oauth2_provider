@@ -15,14 +15,16 @@ defmodule ExOauth2Provider.Authorization.Utils.Response do
 
   @doc false
   @spec preauthorize_response({:ok, map()} | {:error, map()}, keyword()) :: success() | error() | redirect() | native_redirect()
-  def preauthorize_response({:ok, %{grant: grant} = params}, config), do: build_response(params, %{code: grant.token}, config)
+  def preauthorize_response({:ok, %{grant: grant} = params}, config), do: build_response(params, %{code: grant_code(grant)}, config)
   def preauthorize_response({:ok, %{client: client, request: %{"scope" => scopes}}}, _config), do: {:ok, client, Scopes.to_list(scopes)}
   def preauthorize_response({:error, %{error: error} = params}, config), do: build_response(params, error, config)
 
   @doc false
   @spec authorize_response({:ok, map()} | {:error, map()}, keyword()) :: success() | error() | redirect() | native_redirect()
-  def authorize_response({:ok, %{grant: grant} = params}, config), do: build_response(params, %{code: grant.token}, config)
+  def authorize_response({:ok, %{grant: grant} = params}, config), do: build_response(params, %{code: grant_code(grant)}, config)
   def authorize_response({:error, %{error: error} = params}, config), do: build_response(params, error, config)
+
+  defp grant_code(grant), do: Map.get(grant, :plain_token) || grant.token
 
   @doc false
   @spec deny_response({:error, map()}, keyword()) :: error() | redirect() | native_redirect()

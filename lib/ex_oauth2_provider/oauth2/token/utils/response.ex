@@ -14,13 +14,13 @@ defmodule ExOauth2Provider.Token.Utils.Response do
   def revocation_response({_any, _params}, _config), do: {:ok, %{}}
 
   defp build_response(%{access_token: access_token}, config) do
-    body = %{access_token: access_token.token,
+    body = %{access_token: Map.get(access_token, :plain_token) || access_token.token,
               # Access Token type: Bearer.
               # @see https://tools.ietf.org/html/rfc6750
               #   The OAuth 2.0 Authorization Framework: Bearer Token Usage
               token_type: "bearer",
               expires_in: access_token.expires_in,
-              refresh_token: access_token.refresh_token,
+              refresh_token: Map.get(access_token, :plain_refresh_token) || access_token.refresh_token,
               scope: access_token.scopes,
               created_at: access_token.inserted_at
             } |> customize_access_token_response(access_token, config)
