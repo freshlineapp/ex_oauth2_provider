@@ -81,9 +81,7 @@ defmodule ExOauth2Provider.Token.AuthorizationCode do
       |> Map.merge(token_params)
       |> Map.merge(%{scopes: scopes, application: application})
 
-    resource_owner
-    |> AccessTokens.get_token_for(application, scopes, config)
-    |> AccessTokens.reusable_or_create(resource_owner, token_params, config)
+    AccessTokens.create_token(resource_owner, token_params, config)
   end
 
   defp load_active_access_grant({:ok, %{client: client, request: %{"code" => code}} = params}, config) do

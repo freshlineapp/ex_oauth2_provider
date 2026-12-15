@@ -32,12 +32,11 @@ defmodule ExOauth2Provider.AccessGrantsTest do
     refute AccessGrants.get_active_grant_for(application, grant.token, otp_app: :ex_oauth2_provider)
   end
 
-  test "get_active_grant_for/3 still finds a grant stored as issued", %{user: user, application: application} do
+  test "get_active_grant_for/3 no longer finds a grant stored as issued", %{user: user, application: application} do
     {:ok, grant} = AccessGrants.create_grant(user, application, @valid_attrs, otp_app: :ex_oauth2_provider)
     QueryHelpers.change!(grant, token: grant.plain_token)
 
-    assert %OauthAccessGrant{id: id} = AccessGrants.get_active_grant_for(application, grant.plain_token, otp_app: :ex_oauth2_provider)
-    assert id == grant.id
+    refute AccessGrants.get_active_grant_for(application, grant.plain_token, otp_app: :ex_oauth2_provider)
   end
 
   describe "create_grant/4" do

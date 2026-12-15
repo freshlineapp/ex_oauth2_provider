@@ -58,7 +58,7 @@ defmodule ExOauth2Provider.Test.Fixtures do
         expires_in: 900,
         application_id: application.id,
         resource_owner_id: user.id,
-        token: code,
+        token: ExOauth2Provider.Utils.hash_token(code),
         scopes: "read",
         redirect_uri: redirect_uri
       ]

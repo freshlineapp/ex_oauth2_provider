@@ -106,8 +106,8 @@ defmodule ExOauth2Provider.Token.Strategy.AuthorizationCodeTest do
 
   test "#grant/2 issues a new token on a second exchange, since the first is stored only as its hash", %{resource_owner: resource_owner, application: application} do
     assert {:ok, body} = Token.grant(@valid_request, otp_app: :ex_oauth2_provider)
-    access_grant = Fixtures.access_grant(application, resource_owner, "new_code", @redirect_uri)
-    valid_request = Map.merge(@valid_request, %{"code" => access_grant.token})
+    Fixtures.access_grant(application, resource_owner, "new_code", @redirect_uri)
+    valid_request = Map.merge(@valid_request, %{"code" => "new_code"})
     assert {:ok, body2} = Token.grant(valid_request, otp_app: :ex_oauth2_provider)
 
     refute body.access_token == body2.access_token
@@ -115,12 +115,12 @@ defmodule ExOauth2Provider.Token.Strategy.AuthorizationCodeTest do
     assert {:ok, _} = ExOauth2Provider.authenticate_token(body2.access_token, otp_app: :ex_oauth2_provider)
   end
 
-  test "#grant/2 still reuses an accessible token stored as issued", %{resource_owner: resource_owner, application: application, access_grant: access_grant} do
-    existing = Fixtures.access_token(resource_owner: resource_owner, application: application, scopes: access_grant.scopes)
-    QueryHelpers.change!(existing, token: existing.plain_token)
+  test "#grant/2 refuses a code stored as issued", %{resource_owner: resource_owner, application: application} do
+    grant = Fixtures.access_grant(application, resource_owner, "raw_code", @redirect_uri)
+    QueryHelpers.change!(grant, token: "raw_code")
 
-    assert {:ok, body} = Token.grant(@valid_request, otp_app: :ex_oauth2_provider)
-    assert body.access_token == existing.plain_token
+    request = Map.merge(@valid_request, %{"code" => "raw_code"})
+    assert Token.grant(request, otp_app: :ex_oauth2_provider) == {:error, @invalid_grant, :unprocessable_entity}
   end
 
   test "#grant/2 error when invalid client" do
