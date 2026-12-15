@@ -33,6 +33,17 @@ defmodule ExOauth2Provider.AccessTokens.AccessToken do
     ]
   end
 
+  @doc """
+  Fields that only live on a token just issued: the token and refresh token as handed to the
+  client. The table stores their `ExOauth2Provider.Utils.hash_token/1`.
+  """
+  def virtual_attrs() do
+    [
+      {:plain_token, :string},
+      {:plain_refresh_token, :string}
+    ]
+  end
+
   @doc false
   def assocs() do
     [
@@ -134,8 +145,10 @@ defmodule ExOauth2Provider.AccessTokens.AccessToken do
   end
 
   defp put_token(changeset, config) do
+    token = gen_token(changeset, config)
+
     changeset
-    |> Changeset.change(%{token: gen_token(changeset, config)})
+    |> Changeset.change(%{token: Utils.hash_token(token), plain_token: token})
     |> Changeset.validate_required([:token])
     |> Changeset.unique_constraint(:token)
   end
@@ -166,8 +179,13 @@ defmodule ExOauth2Provider.AccessTokens.AccessToken do
     do: Changeset.change(changeset, %{previous_refresh_token: refresh_token.refresh_token})
 
   defp put_refresh_token(changeset, true) do
+    refresh_token = Utils.generate_token()
+
     changeset
-    |> Changeset.change(%{refresh_token: Utils.generate_token()})
+    |> Changeset.change(%{
+      refresh_token: Utils.hash_token(refresh_token),
+      plain_refresh_token: refresh_token
+    })
     |> Changeset.validate_required([:refresh_token])
   end
   defp put_refresh_token(changeset, _), do: changeset

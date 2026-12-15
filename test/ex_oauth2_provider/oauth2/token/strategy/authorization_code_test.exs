@@ -1,7 +1,7 @@
 defmodule ExOauth2Provider.Token.Strategy.AuthorizationCodeTest do
   use ExOauth2Provider.TestCase
 
-  alias ExOauth2Provider.{Config, Token, Token.AuthorizationCode, AccessGrants}
+  alias ExOauth2Provider.{Config, Token, Token.AuthorizationCode, AccessGrants, Utils}
   alias ExOauth2Provider.Test.{Fixtures, QueryHelpers}
   alias Dummy.OauthAccessTokens.OauthAccessToken
 
@@ -37,7 +37,7 @@ defmodule ExOauth2Provider.Token.Strategy.AuthorizationCodeTest do
     assert {:ok, body} = Token.grant(@valid_request, otp_app: :ex_oauth2_provider)
     access_token = QueryHelpers.get_latest_inserted(OauthAccessToken)
 
-    assert body.access_token == access_token.token
+    assert Utils.hash_token(body.access_token) == access_token.token
     assert access_token.resource_owner_id == resource_owner.id
     assert access_token.application_id == application.id
     assert access_token.scopes == access_grant.scopes
@@ -65,7 +65,7 @@ defmodule ExOauth2Provider.Token.Strategy.AuthorizationCodeTest do
 
       access_token = QueryHelpers.get_latest_inserted(OauthAccessToken)
 
-      assert body.access_token == access_token.token
+      assert Utils.hash_token(body.access_token) == access_token.token
       assert access_token.resource_owner_id == resource_owner.id
       refute is_nil(access_token.application_id)
       assert access_token.application_id == application.id
@@ -79,7 +79,7 @@ defmodule ExOauth2Provider.Token.Strategy.AuthorizationCodeTest do
     assert {:ok, body} = Token.grant(valid_request_no_client_secret, otp_app: :ex_oauth2_provider)
     access_token = QueryHelpers.get_latest_inserted(OauthAccessToken)
 
-    assert body.access_token == access_token.token
+    assert Utils.hash_token(body.access_token) == access_token.token
     assert access_token.resource_owner_id == resource_owner.id
     assert access_token.application_id == application.id
   end
@@ -95,7 +95,7 @@ defmodule ExOauth2Provider.Token.Strategy.AuthorizationCodeTest do
     assert {:ok, body} = AuthorizationCode.grant(@valid_request, otp_app: :ex_oauth2_provider, use_refresh_token: false)
     access_token = QueryHelpers.get_latest_inserted(OauthAccessToken)
 
-    assert body.access_token == access_token.token
+    assert Utils.hash_token(body.access_token) == access_token.token
     assert is_nil(access_token.refresh_token)
   end
 
@@ -104,13 +104,23 @@ defmodule ExOauth2Provider.Token.Strategy.AuthorizationCodeTest do
     assert Token.grant(@valid_request, otp_app: :ex_oauth2_provider) == {:error, @invalid_grant, :unprocessable_entity}
   end
 
-  test "#grant/2 doesn't duplicate access token", %{resource_owner: resource_owner, application: application} do
+  test "#grant/2 issues a new token on a second exchange, since the first is stored only as its hash", %{resource_owner: resource_owner, application: application} do
     assert {:ok, body} = Token.grant(@valid_request, otp_app: :ex_oauth2_provider)
     access_grant = Fixtures.access_grant(application, resource_owner, "new_code", @redirect_uri)
     valid_request = Map.merge(@valid_request, %{"code" => access_grant.token})
     assert {:ok, body2} = Token.grant(valid_request, otp_app: :ex_oauth2_provider)
 
-    assert body.access_token == body2.access_token
+    refute body.access_token == body2.access_token
+    assert {:ok, _} = ExOauth2Provider.authenticate_token(body.access_token, otp_app: :ex_oauth2_provider)
+    assert {:ok, _} = ExOauth2Provider.authenticate_token(body2.access_token, otp_app: :ex_oauth2_provider)
+  end
+
+  test "#grant/2 still reuses an accessible token stored as issued", %{resource_owner: resource_owner, application: application, access_grant: access_grant} do
+    existing = Fixtures.access_token(resource_owner: resource_owner, application: application, scopes: access_grant.scopes)
+    QueryHelpers.change!(existing, token: existing.plain_token)
+
+    assert {:ok, body} = Token.grant(@valid_request, otp_app: :ex_oauth2_provider)
+    assert body.access_token == existing.plain_token
   end
 
   test "#grant/2 error when invalid client" do

@@ -73,7 +73,7 @@ defmodule ExOauth2Provider.Token.Strategy.PasswordTest do
     assert {:ok, body} = Token.grant(@valid_request, otp_app: :ex_oauth2_provider)
     access_token = QueryHelpers.get_latest_inserted(OauthAccessToken)
 
-    assert body.access_token == access_token.token
+    assert ExOauth2Provider.Utils.hash_token(body.access_token) == access_token.token
     assert access_token.resource_owner_id == user.id
     assert access_token.application_id == application.id
     assert access_token.scopes == application.scopes
@@ -89,7 +89,7 @@ defmodule ExOauth2Provider.Token.Strategy.PasswordTest do
     assert {:ok, body} = Token.grant(params, otp_app: :ex_oauth2_provider)
     access_token = QueryHelpers.get_latest_inserted(OauthAccessToken)
 
-    assert body.access_token == access_token.token
+    assert ExOauth2Provider.Utils.hash_token(body.access_token) == access_token.token
     assert access_token.resource_owner_id == user.id
     assert access_token.application_id == application.id
   end
@@ -105,7 +105,7 @@ defmodule ExOauth2Provider.Token.Strategy.PasswordTest do
     assert {:ok, body} = Password.grant(@valid_request, otp_app: :ex_oauth2_provider, use_refresh_token: false)
     access_token = QueryHelpers.get_latest_inserted(OauthAccessToken)
 
-    assert body.access_token == access_token.token
+    assert ExOauth2Provider.Utils.hash_token(body.access_token) == access_token.token
     assert is_nil(access_token.refresh_token)
   end
 

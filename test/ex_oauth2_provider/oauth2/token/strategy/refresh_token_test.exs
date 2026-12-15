@@ -1,7 +1,7 @@
 defmodule ExOauth2Provider.Token.Strategy.RefreshTokenTest do
   use ExOauth2Provider.TestCase
 
-  alias ExOauth2Provider.{Config, AccessTokens, Token, Token.RefreshToken}
+  alias ExOauth2Provider.{Config, AccessTokens, Token, Token.RefreshToken, Utils}
   alias ExOauth2Provider.Test.{Fixtures, QueryHelpers}
   alias Dummy.{OauthAccessTokens.OauthAccessToken, Repo}
 
@@ -22,7 +22,7 @@ defmodule ExOauth2Provider.Token.Strategy.RefreshTokenTest do
     valid_request = %{"client_id" => @client_id,
                       "client_secret" => @client_secret,
                       "grant_type" => "refresh_token",
-                      "refresh_token" => access_token.refresh_token}
+                      "refresh_token" => access_token.plain_refresh_token}
     {:ok, %{access_token: access_token, valid_request: valid_request}}
   end
 
@@ -67,7 +67,7 @@ defmodule ExOauth2Provider.Token.Strategy.RefreshTokenTest do
     assert {:ok, new_access_token} = Token.grant(valid_request, otp_app: :ex_oauth2_provider)
 
     access_token = Repo.get_by(OauthAccessToken, id: access_token.id)
-    new_access_token = Repo.get_by(OauthAccessToken, token: new_access_token.access_token)
+    new_access_token = Repo.get_by(OauthAccessToken, token: Utils.hash_token(new_access_token.access_token))
 
     refute new_access_token.token == access_token.token
     assert new_access_token.resource_owner_id == access_token.resource_owner_id
@@ -80,7 +80,7 @@ defmodule ExOauth2Provider.Token.Strategy.RefreshTokenTest do
 
   test "#grant/2 returns access token with custom response handler", %{valid_request: valid_request} do
     assert {:ok, body} = RefreshToken.grant(valid_request, otp_app: :ex_oauth2_provider, access_token_response_body_handler: {__MODULE__, :access_token_response_body_handler})
-    access_token = Repo.get_by(OauthAccessToken, token: body.access_token)
+    access_token = Repo.get_by(OauthAccessToken, token: Utils.hash_token(body.access_token))
     assert body.custom_attr == access_token.inserted_at
   end
 
@@ -88,7 +88,7 @@ defmodule ExOauth2Provider.Token.Strategy.RefreshTokenTest do
     assert {:ok, new_access_token} = RefreshToken.grant(valid_request, otp_app: :ex_oauth2_provider, revoke_refresh_token_on_use: false)
 
     access_token = Repo.get_by(OauthAccessToken, id: access_token.id)
-    new_access_token = Repo.get_by(OauthAccessToken, token: new_access_token.access_token)
+    new_access_token = Repo.get_by(OauthAccessToken, token: Utils.hash_token(new_access_token.access_token))
 
     assert new_access_token.previous_refresh_token == ""
     refute AccessTokens.is_revoked?(access_token)

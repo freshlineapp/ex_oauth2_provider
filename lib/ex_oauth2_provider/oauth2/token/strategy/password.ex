@@ -64,10 +64,7 @@ defmodule ExOauth2Provider.Token.Password do
 
     resource_owner
     |> AccessTokens.get_token_for(application, scopes, config)
-    |> case do
-      nil          -> AccessTokens.create_token(resource_owner, token_params, config)
-      access_token -> {:ok, access_token}
-    end
+    |> AccessTokens.reusable_or_create(resource_owner, token_params, config)
     |> case do
       {:ok, access_token} -> {:ok, Map.merge(params, %{access_token: access_token})}
       {:error, error}     -> Error.add_error({:ok, params}, error)

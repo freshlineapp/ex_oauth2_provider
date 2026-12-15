@@ -83,10 +83,7 @@ defmodule ExOauth2Provider.Token.AuthorizationCode do
 
     resource_owner
     |> AccessTokens.get_token_for(application, scopes, config)
-    |> case do
-      nil          -> AccessTokens.create_token(resource_owner, token_params, config)
-      access_token -> {:ok, access_token}
-    end
+    |> AccessTokens.reusable_or_create(resource_owner, token_params, config)
   end
 
   defp load_active_access_grant({:ok, %{client: client, request: %{"code" => code}} = params}, config) do

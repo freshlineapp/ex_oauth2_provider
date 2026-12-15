@@ -13,15 +13,23 @@ defmodule ExOauth2Provider.AccessTokensTest do
   test "get_by_token/2", %{user: user} do
     assert {:ok, access_token} = AccessTokens.create_token(user, %{}, otp_app: :ex_oauth2_provider)
 
-    assert %OauthAccessToken{id: id} = AccessTokens.get_by_token(access_token.token, otp_app: :ex_oauth2_provider)
+    assert %OauthAccessToken{id: id} = AccessTokens.get_by_token(access_token.plain_token, otp_app: :ex_oauth2_provider)
     assert id == access_token.id
   end
 
   test "get_by_refresh_token/2", %{user: user} do
     assert {:ok, access_token} = AccessTokens.create_token(user, %{use_refresh_token: true}, otp_app: :ex_oauth2_provider)
 
-    assert %OauthAccessToken{id: id} = AccessTokens.get_by_refresh_token(access_token.refresh_token, otp_app: :ex_oauth2_provider)
+    assert %OauthAccessToken{id: id} = AccessTokens.get_by_refresh_token(access_token.plain_refresh_token, otp_app: :ex_oauth2_provider)
     assert id == access_token.id
+  end
+
+  test "create_token/3 stores the token and refresh token as their hashes", %{user: user} do
+    {:ok, access_token} = AccessTokens.create_token(user, %{use_refresh_token: true}, otp_app: :ex_oauth2_provider)
+    stored = Dummy.Repo.get!(OauthAccessToken, access_token.id)
+
+    assert stored.token == Utils.hash_token(access_token.plain_token)
+    assert stored.refresh_token == Utils.hash_token(access_token.plain_refresh_token)
   end
 
   describe "lookups by a token stored as its hash" do
@@ -29,13 +37,9 @@ defmodule ExOauth2Provider.AccessTokensTest do
       {:ok, token} =
         AccessTokens.create_token(user, %{application: application, use_refresh_token: true}, otp_app: :ex_oauth2_provider)
 
-      hashed =
-        QueryHelpers.change!(token,
-          token: Utils.hash_token(token.token),
-          refresh_token: Utils.hash_token(token.refresh_token)
-        )
+      raw = %{token | token: token.plain_token, refresh_token: token.plain_refresh_token}
 
-      %{raw: token, hashed: hashed}
+      %{raw: raw, hashed: token}
     end
 
     test "find it by the token as issued", %{raw: raw, hashed: hashed, application: application} do
@@ -206,7 +210,8 @@ defmodule ExOauth2Provider.AccessTokensTest do
 
     test "with custom access token generator", %{user: user} do
       {:ok, access_token} = AccessTokens.create_token(user, %{}, otp_app: :ex_oauth2_provider, access_token_generator: {__MODULE__, :access_token_generator})
-      assert access_token.token == "custom_generated-#{user.id}"
+      assert access_token.plain_token == "custom_generated-#{user.id}"
+      assert access_token.token == Utils.hash_token("custom_generated-#{user.id}")
     end
 
     test "adds previous_refresh_token", %{user: user} do

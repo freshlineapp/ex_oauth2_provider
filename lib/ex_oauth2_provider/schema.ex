@@ -25,6 +25,12 @@ defmodule ExOauth2Provider.Schema do
           field(name, type, field_options)
         end)
 
+      if function_exported?(unquote(module), :virtual_attrs, 0) do
+        Enum.each(unquote(module).virtual_attrs(), fn {name, type} ->
+          field(name, type, virtual: true)
+        end)
+      end
+
       unquote(module).assocs()
       |> unquote(__MODULE__).__assocs_with_queryable__(@config)
       |> unquote(__MODULE__).__filter_new_assocs__(@ecto_assocs)

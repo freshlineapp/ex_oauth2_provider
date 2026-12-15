@@ -1,7 +1,7 @@
 defmodule ExOauth2Provider.Authorization.CodeTest do
   use ExOauth2Provider.TestCase
 
-  alias ExOauth2Provider.{Authorization, Config, Scopes}
+  alias ExOauth2Provider.{Authorization, Config, Scopes, Utils}
   alias ExOauth2Provider.Test.{Fixtures, QueryHelpers}
   alias Dummy.{OauthAccessGrants.OauthAccessGrant, Repo}
 
@@ -102,7 +102,7 @@ defmodule ExOauth2Provider.Authorization.CodeTest do
     assert {:native_redirect, %{code: code}} = Authorization.preauthorize(resource_owner, @valid_request, otp_app: :ex_oauth2_provider)
     access_grant = QueryHelpers.get_latest_inserted(OauthAccessGrant)
 
-    assert code == access_grant.token
+    assert Utils.hash_token(code) == access_grant.token
   end
 
   test "#preauthorize/3 reissued grant binds the current request's PKCE challenge", %{resource_owner: resource_owner, application: application} do
@@ -110,7 +110,7 @@ defmodule ExOauth2Provider.Authorization.CodeTest do
     request = Map.merge(@valid_request, %{"code_challenge" => "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "code_challenge_method" => "S256"})
 
     assert {:native_redirect, %{code: code}} = Authorization.preauthorize(resource_owner, request, otp_app: :ex_oauth2_provider)
-    access_grant = Repo.get_by(OauthAccessGrant, token: code)
+    access_grant = Repo.get_by(OauthAccessGrant, token: Utils.hash_token(code))
 
     assert access_grant.code_challenge == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
     assert access_grant.code_challenge_method == "S256"
@@ -154,7 +154,7 @@ defmodule ExOauth2Provider.Authorization.CodeTest do
       request = Map.merge(@valid_request, %{"scope" => "public"})
       assert {:native_redirect, %{code: code}} = Authorization.authorize(resource_owner, request, otp_app: :ex_oauth2_provider)
 
-      access_grant = Repo.get_by(OauthAccessGrant, token: code)
+      access_grant = Repo.get_by(OauthAccessGrant, token: Utils.hash_token(code))
       assert access_grant.resource_owner_id == resource_owner.id
     end
   end
@@ -167,7 +167,7 @@ defmodule ExOauth2Provider.Authorization.CodeTest do
 
   test "#authorize/3 generates grant", %{resource_owner: resource_owner} do
     assert {:native_redirect, %{code: code}} = Authorization.authorize(resource_owner, @valid_request, otp_app: :ex_oauth2_provider)
-    access_grant = Repo.get_by(OauthAccessGrant, token: code)
+    access_grant = Repo.get_by(OauthAccessGrant, token: Utils.hash_token(code))
 
     assert access_grant.resource_owner_id == resource_owner.id
     assert access_grant.expires_in == Config.authorization_code_expires_in(otp_app: :ex_oauth2_provider)
@@ -178,7 +178,7 @@ defmodule ExOauth2Provider.Authorization.CodeTest do
     request = Map.merge(@valid_request, %{"code_challenge" => "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "code_challenge_method" => "S256"})
 
     assert {:native_redirect, %{code: code}} = Authorization.authorize(resource_owner, request, otp_app: :ex_oauth2_provider)
-    access_grant = Repo.get_by(OauthAccessGrant, token: code)
+    access_grant = Repo.get_by(OauthAccessGrant, token: Utils.hash_token(code))
 
     assert access_grant.code_challenge == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
     assert access_grant.code_challenge_method == "S256"
@@ -188,7 +188,7 @@ defmodule ExOauth2Provider.Authorization.CodeTest do
     request = Map.merge(@valid_request, %{"code_challenge" => "a-plain-challenge"})
 
     assert {:native_redirect, %{code: code}} = Authorization.authorize(resource_owner, request, otp_app: :ex_oauth2_provider)
-    access_grant = Repo.get_by(OauthAccessGrant, token: code)
+    access_grant = Repo.get_by(OauthAccessGrant, token: Utils.hash_token(code))
 
     assert access_grant.code_challenge == "a-plain-challenge"
     assert access_grant.code_challenge_method == "plain"
@@ -226,7 +226,7 @@ defmodule ExOauth2Provider.Authorization.CodeTest do
       request = Map.merge(@public_request, %{"code_challenge" => "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "code_challenge_method" => "S256"})
 
       assert {:native_redirect, %{code: code}} = Authorization.authorize(resource_owner, request, otp_app: :ex_oauth2_provider)
-      access_grant = Repo.get_by(OauthAccessGrant, token: code)
+      access_grant = Repo.get_by(OauthAccessGrant, token: Utils.hash_token(code))
 
       assert access_grant.code_challenge == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
       assert access_grant.code_challenge_method == "S256"
@@ -245,7 +245,11 @@ defmodule ExOauth2Provider.Authorization.CodeTest do
     assert {:redirect, redirect_uri} = Authorization.authorize(resource_owner, request, otp_app: :ex_oauth2_provider)
     access_grant = QueryHelpers.get_latest_inserted(OauthAccessGrant)
 
-    assert redirect_uri == "https://example.com/path?code=#{access_grant.token}&param=1&state=40612"
+    assert %{"code" => code, "param" => "1", "state" => "40612"} =
+             redirect_uri |> URI.parse() |> Map.fetch!(:query) |> URI.decode_query()
+
+    assert redirect_uri == "https://example.com/path?code=#{code}&param=1&state=40612"
+    assert Utils.hash_token(code) == access_grant.token
   end
 
   test "#deny/3 error when no resource owner" do
