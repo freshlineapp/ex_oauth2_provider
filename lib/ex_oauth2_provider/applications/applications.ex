@@ -5,7 +5,7 @@ defmodule ExOauth2Provider.Applications do
 
   import Ecto.Query
   alias Ecto.{Changeset, Schema}
-  alias ExOauth2Provider.{AccessTokens, Applications.Application, Config}
+  alias ExOauth2Provider.{AccessTokens, Applications.Application, Config, Utils}
 
   @doc """
   Gets a single application by uid.
@@ -82,9 +82,24 @@ defmodule ExOauth2Provider.Applications do
   """
   @spec load_application(binary(), binary(), keyword()) :: Application.t() | nil
   def load_application(uid, secret, config \\ []) do
+    forms = Utils.stored_secret_forms(secret)
+
     config
     |> Config.application()
-    |> Config.repo(config).get_by([uid: uid, secret: secret], Config.repo_opts(config))
+    |> where([a], a.uid == ^uid and a.secret in ^forms)
+    |> Config.repo(config).one(Config.repo_opts(config))
+  end
+
+  @doc """
+  Gives an application a new secret. The returned application holds it in
+  `plain_secret`; only its hash is stored.
+  """
+  @spec regenerate_secret(Application.t(), keyword()) ::
+          {:ok, Application.t()} | {:error, Ecto.Changeset.t()}
+  def regenerate_secret(application, config \\ []) do
+    application
+    |> Application.regenerate_secret_changeset()
+    |> Config.repo(config).update(Config.repo_opts(config))
   end
 
   @doc """

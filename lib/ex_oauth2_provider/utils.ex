@@ -17,8 +17,23 @@ defmodule ExOauth2Provider.Utils do
     do: @hash_prefix <> Base.encode16(:crypto.hash(:sha256, token), case: :lower)
 
   @doc false
+  @spec hashed?(binary() | nil) :: boolean()
+  def hashed?(@hash_prefix <> _), do: true
+  def hashed?(_stored), do: false
+
+  @doc false
   @spec stored_token_forms(binary()) :: [binary()]
   def stored_token_forms(presented) when is_binary(presented), do: [hash_token(presented)]
+
+  @doc """
+  The forms an application secret may be stored in: a public client's empty secret as
+  is, and any other as its hash or, until the stored ones are hashed, as issued. A
+  presented hash is never matched as issued.
+  """
+  @spec stored_secret_forms(binary()) :: [binary()]
+  def stored_secret_forms(""), do: [""]
+  def stored_secret_forms(@hash_prefix <> _ = presented), do: [hash_token(presented)]
+  def stored_secret_forms(presented) when is_binary(presented), do: [presented, hash_token(presented)]
 
   @doc false
   @spec generate_token(keyword()) :: binary()

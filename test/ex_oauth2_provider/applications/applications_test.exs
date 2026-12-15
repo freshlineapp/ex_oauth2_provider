@@ -2,7 +2,7 @@ defmodule ExOauth2Provider.ApplicationsTest do
   use ExOauth2Provider.TestCase
 
   alias ExOauth2Provider.Test.Fixtures
-  alias ExOauth2Provider.{AccessTokens, Applications}
+  alias ExOauth2Provider.{AccessTokens, Applications, Utils}
   alias Dummy.{OauthApplications.OauthApplication, OauthAccessTokens.OauthAccessToken, Repo}
 
   @valid_attrs    %{name: "Application", redirect_uri: "https://example.org/endpoint"}
@@ -54,14 +54,54 @@ defmodule ExOauth2Provider.ApplicationsTest do
     assert {:ok, application} = Applications.create_application(user, @valid_attrs, otp_app: :ex_oauth2_provider)
 
     assert_raise Postgrex.Error, fn ->
-      Applications.load_application(application.uid, application.secret,
+      Applications.load_application(application.uid, application.plain_secret,
         otp_app: :ex_oauth2_provider,
         repo_opts: [prefix: "no_such_schema"]
       )
     end
 
     assert %OauthApplication{} =
-             Applications.load_application(application.uid, application.secret, otp_app: :ex_oauth2_provider)
+             Applications.load_application(application.uid, application.plain_secret, otp_app: :ex_oauth2_provider)
+  end
+
+  describe "secrets" do
+    test "are stored as their hash and loaded by the secret as issued", %{user: user} do
+      {:ok, application} = Applications.create_application(user, @valid_attrs, otp_app: :ex_oauth2_provider)
+
+      assert application.secret == Utils.hash_token(application.plain_secret)
+
+      assert %OauthApplication{id: id} =
+               Applications.load_application(application.uid, application.plain_secret, otp_app: :ex_oauth2_provider)
+
+      assert id == application.id
+      refute Applications.load_application(application.uid, application.secret, otp_app: :ex_oauth2_provider)
+      refute Applications.load_application(application.uid, "wrong", otp_app: :ex_oauth2_provider)
+    end
+
+    test "one stored as issued, before secrets were hashed, still loads" do
+      application = Fixtures.application(uid: "legacy", secret: "legacy-secret")
+
+      assert %OauthApplication{} = Applications.load_application("legacy", "legacy-secret", otp_app: :ex_oauth2_provider)
+      assert application.secret == "legacy-secret"
+    end
+
+    test "a public client's empty secret stays empty and loads with an empty secret", %{user: user} do
+      {:ok, application} = Applications.create_application(user, Map.merge(@valid_attrs, %{secret: ""}), otp_app: :ex_oauth2_provider)
+
+      assert application.secret == ""
+      assert %OauthApplication{} = Applications.load_application(application.uid, "", otp_app: :ex_oauth2_provider)
+    end
+
+    test "regenerate_secret/2 replaces the secret and the old one stops working", %{user: user} do
+      {:ok, application} = Applications.create_application(user, @valid_attrs, otp_app: :ex_oauth2_provider)
+
+      assert {:ok, regenerated} = Applications.regenerate_secret(application, otp_app: :ex_oauth2_provider)
+
+      refute regenerated.plain_secret == application.plain_secret
+      assert regenerated.secret == Utils.hash_token(regenerated.plain_secret)
+      assert Applications.load_application(application.uid, regenerated.plain_secret, otp_app: :ex_oauth2_provider)
+      refute Applications.load_application(application.uid, application.plain_secret, otp_app: :ex_oauth2_provider)
+    end
   end
 
   test "get_application_for!/2", %{user: user} do
@@ -140,7 +180,8 @@ defmodule ExOauth2Provider.ApplicationsTest do
 
     test "adds custom secret", %{user: user} do
       {:ok, application} = Applications.create_application(user, Map.merge(@valid_attrs, %{secret: "custom"}), otp_app: :ex_oauth2_provider)
-      assert application.secret == "custom"
+      assert application.plain_secret == "custom"
+      assert application.secret == Utils.hash_token("custom")
     end
   end
 

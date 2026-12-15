@@ -50,6 +50,15 @@ defmodule ExOauth2Provider.Applications.Application do
     ]
   end
 
+  @doc """
+  `plain_secret` holds a secret as issued, set only on the struct that created or
+  regenerated it, so it can be shown once. The table stores its
+  `ExOauth2Provider.Utils.hash_token/1`; a public client's empty secret is stored as is.
+  """
+  def virtual_attrs() do
+    [{:plain_secret, :string}]
+  end
+
   @doc false
   def assocs() do
     [
@@ -93,7 +102,28 @@ defmodule ExOauth2Provider.Applications.Application do
     |> Scopes.validate_scopes(nil, config)
     |> validate_redirect_uri(config)
     |> Changeset.unique_constraint(:uid)
+    |> hash_secret()
   end
+
+  @doc """
+  Gives the application a new secret, stored as its hash, with the secret itself in
+  `plain_secret`.
+  """
+  @spec regenerate_secret_changeset(Ecto.Schema.t()) :: Changeset.t()
+  def regenerate_secret_changeset(application) do
+    application
+    |> Changeset.change(%{secret: Utils.generate_token()})
+    |> hash_secret()
+  end
+
+  defp hash_secret(%{changes: %{secret: secret}} = changeset)
+       when is_binary(secret) and secret != "" do
+    if Utils.hashed?(secret),
+      do: changeset,
+      else: Changeset.change(changeset, %{secret: Utils.hash_token(secret), plain_secret: secret})
+  end
+
+  defp hash_secret(changeset), do: changeset
 
   defp validate_secret_not_nil(changeset) do
     case Changeset.get_field(changeset, :secret) do
