@@ -27,13 +27,11 @@ defmodule ExOauth2Provider.Utils do
 
   @doc """
   The forms an application secret may be stored in: a public client's empty secret as
-  is, and any other as its hash or, until the stored ones are hashed, as issued. A
-  presented hash is never matched as issued.
+  is, and any other only as its hash.
   """
   @spec stored_secret_forms(binary()) :: [binary()]
   def stored_secret_forms(""), do: [""]
-  def stored_secret_forms(@hash_prefix <> _ = presented), do: [hash_token(presented)]
-  def stored_secret_forms(presented) when is_binary(presented), do: [presented, hash_token(presented)]
+  def stored_secret_forms(presented) when is_binary(presented), do: [hash_token(presented)]
 
   @doc false
   @spec generate_token(keyword()) :: binary()
