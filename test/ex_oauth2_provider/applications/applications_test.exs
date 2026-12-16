@@ -1,7 +1,7 @@
 defmodule ExOauth2Provider.ApplicationsTest do
   use ExOauth2Provider.TestCase
 
-  alias ExOauth2Provider.Test.Fixtures
+  alias ExOauth2Provider.Test.{Fixtures, QueryHelpers}
   alias ExOauth2Provider.{AccessTokens, Applications, Utils}
   alias Dummy.{OauthApplications.OauthApplication, OauthAccessTokens.OauthAccessToken, Repo}
 
@@ -78,11 +78,11 @@ defmodule ExOauth2Provider.ApplicationsTest do
       refute Applications.load_application(application.uid, "wrong", otp_app: :ex_oauth2_provider)
     end
 
-    test "one stored as issued, before secrets were hashed, still loads" do
+    test "one stored as issued no longer loads" do
       application = Fixtures.application(uid: "legacy", secret: "legacy-secret")
+      QueryHelpers.change!(application, secret: "legacy-secret")
 
-      assert %OauthApplication{} = Applications.load_application("legacy", "legacy-secret", otp_app: :ex_oauth2_provider)
-      assert application.secret == "legacy-secret"
+      refute Applications.load_application("legacy", "legacy-secret", otp_app: :ex_oauth2_provider)
     end
 
     test "a public client's empty secret stays empty and loads with an empty secret", %{user: user} do

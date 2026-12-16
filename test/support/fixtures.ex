@@ -26,8 +26,11 @@ defmodule ExOauth2Provider.Test.Fixtures do
       |> Keyword.merge(attrs)
       |> Keyword.drop([:resource_owner])
 
+    secret = Keyword.fetch!(attrs, :secret)
+    stored = if secret == "", do: "", else: ExOauth2Provider.Utils.hash_token(secret)
+
     %OauthApplication{}
-    |> Changeset.change(attrs)
+    |> Changeset.change(Keyword.put(attrs, :secret, stored))
     |> Repo.insert!()
   end
 
